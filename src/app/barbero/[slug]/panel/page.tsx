@@ -4,9 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Link2,
+  Share2,
   User,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -84,6 +88,15 @@ export default function BarberoPanelPage() {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [completando, setCompletando] = useState<string | null>(null);
 
+  const [publicProfileUrl, setPublicProfileUrl] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
+
+  useEffect(() => {
+    setPublicProfileUrl(`${window.location.origin}/barbero/${slug}`);
+    setCanNativeShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
+  }, [slug]);
+
   async function handleCompletar(reservaId: string) {
     setCompletando(reservaId);
     await supabase.from("reservas").update({ estado: "completada" }).eq("id", reservaId);
@@ -106,6 +119,47 @@ export default function BarberoPanelPage() {
     t.setHours(12, 0, 0, 0);
     setDay(t);
   };
+
+  async function copyPublicProfileLink() {
+    const url = `${window.location.origin}/barbero/${slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        setCopiedLink(true);
+        window.setTimeout(() => setCopiedLink(false), 2200);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async function nativeShareProfile() {
+    const url = `${window.location.origin}/barbero/${slug}`;
+    if (!navigator.share) {
+      await copyPublicProfileLink();
+      return;
+    }
+    try {
+      await navigator.share({
+        title: "Reserva en Barber.it",
+        text: "Agenda tu cita conmigo",
+        url,
+      });
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") await copyPublicProfileLink();
+    }
+  }
 
   const loadReservas = useCallback(async () => {
     if (!barberoId) return;
@@ -287,6 +341,115 @@ export default function BarberoPanelPage() {
             >
               <ChevronRight size={18} />
             </button>
+          </div>
+        </div>
+
+        {/* Enlace público — compartir perfil con clientes */}
+        <div
+          style={{
+            marginBottom: "2rem",
+            padding: "1rem 1.15rem",
+            border: "1px solid var(--gray)",
+            background: "var(--dark2)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.65rem",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <Link2 size={17} color="var(--acid)" strokeWidth={2} aria-hidden />
+            <span
+              style={{
+                fontFamily: "'Bebas Neue', sans-serif",
+                fontSize: "0.88rem",
+                letterSpacing: "0.12em",
+                color: "var(--acid)",
+              }}
+            >
+              TU ENLACE PÚBLICO
+            </span>
+          </div>
+          <p
+            style={{
+              fontFamily: "'Barlow Condensed', sans-serif",
+              fontSize: "0.78rem",
+              color: "var(--gray-mid)",
+              margin: 0,
+              lineHeight: 1.45,
+            }}
+          >
+            Comparte o copia el enlace para que tus clientes vean tu perfil y reserven.
+          </p>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "stretch",
+              gap: "0.5rem",
+            }}
+          >
+            <code
+              style={{
+                flex: "1 1 200px",
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                fontSize: "0.7rem",
+                color: "var(--gray-light)",
+                background: "var(--black)",
+                padding: "0.5rem 0.7rem",
+                border: "1px solid rgba(255,255,255,0.08)",
+                wordBreak: "break-all",
+                alignSelf: "center",
+              }}
+            >
+              {publicProfileUrl || "…"}
+            </code>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+              <button
+                type="button"
+                onClick={copyPublicProfileLink}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.35rem",
+                  background: copiedLink ? "rgba(205,255,0,0.12)" : "var(--acid)",
+                  color: copiedLink ? "var(--acid)" : "var(--black)",
+                  border: copiedLink ? "1px solid var(--acid)" : "none",
+                  padding: "0.45rem 0.85rem",
+                  fontFamily: "'Bebas Neue', sans-serif",
+                  fontSize: "0.72rem",
+                  letterSpacing: "0.12em",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  transition: "background 0.15s, color 0.15s",
+                }}
+              >
+                {copiedLink ? <Check size={14} strokeWidth={2.5} /> : <Copy size={14} />}
+                {copiedLink ? "COPIADO" : "COPIAR"}
+              </button>
+              {canNativeShare && (
+                <button
+                  type="button"
+                  onClick={nativeShareProfile}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                    background: "transparent",
+                    color: "var(--gray-light)",
+                    border: "1px solid var(--gray)",
+                    padding: "0.45rem 0.85rem",
+                    fontFamily: "'Bebas Neue', sans-serif",
+                    fontSize: "0.72rem",
+                    letterSpacing: "0.12em",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <Share2 size={14} />
+                  COMPARTIR
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
