@@ -64,6 +64,15 @@ function heroNameLines(raw: string): { primary: string; secondary: string } {
   return { primary: one, secondary: "BARBER" };
 }
 
+const DEFAULT_SPECIALTIES = ["Fade", "Diseños", "Barba"];
+
+function specialtiesDisplayList(raw: string[] | null | undefined): string[] {
+  const list = (raw ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : [...DEFAULT_SPECIALTIES];
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function BarberProfile() {
@@ -116,24 +125,25 @@ export default function BarberProfile() {
     if (!slug) return;
 
     async function fetchBarbero() {
-      let { data, error } = await supabase
+      const first = await supabase
         .from("barberos")
         .select("id, slug, especialidades, rating, total_cortes, bio, video_url, nombre_barberia, profiles(nombre)")
         .eq("slug", slug)
         .maybeSingle();
 
-      if (error) console.error("[barbero fetch error]", error);
+      if (first.error) console.error("[barbero fetch error]", first.error);
 
       // Retry una vez ante fallo de red o resultado vacío inesperado
+      let data = first.data;
       if (!data) {
         await new Promise((r) => setTimeout(r, 600));
-        const { data: retry, error: retryError } = await supabase
+        const second = await supabase
           .from("barberos")
           .select("id, slug, especialidades, rating, total_cortes, bio, video_url, nombre_barberia, profiles(nombre)")
           .eq("slug", slug)
           .maybeSingle();
-        if (retryError) console.error("[barbero fetch retry error]", retryError);
-        data = retry;
+        if (second.error) console.error("[barbero fetch retry error]", second.error);
+        data = second.data;
       }
 
       if (!data) { setLoading(false); return; }
@@ -368,6 +378,9 @@ export default function BarberProfile() {
   const nombreBarberiaTrim = barbero.nombre_barberia?.trim() ?? "";
   const heroTitleSource = nombreBarberiaTrim || barbero.nombre;
   const { primary: heroPrimary, secondary: heroSecondary } = heroNameLines(heroTitleSource);
+  const specialtyTags = specialtiesDisplayList(barbero.especialidades);
+  const hasCustomSpecialties = (barbero.especialidades?.length ?? 0) > 0;
+  const bioText = barbero.bio?.trim() ?? "";
 
   if (confirmed) {
     return (
@@ -451,6 +464,38 @@ export default function BarberProfile() {
               </div>
             ))}
           </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.4rem",
+              marginTop: "1.35rem",
+              justifyContent: "flex-end",
+              maxWidth: "min(100%, 520px)",
+              marginLeft: "auto",
+            }}
+          >
+            {specialtyTags.map((tag, i) => (
+              <span
+                key={`${tag}-${i}`}
+                style={{
+                  fontFamily: "'Barlow Condensed', sans-serif",
+                  fontWeight: 600,
+                  fontSize: "0.68rem",
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                  color: hasCustomSpecialties ? "var(--acid)" : "var(--gray-mid)",
+                  border: hasCustomSpecialties ? "1px solid rgba(205,255,0,0.45)" : "1px solid rgba(255,255,255,0.1)",
+                  background: hasCustomSpecialties ? "rgba(205,255,0,0.06)" : "transparent",
+                  padding: "0.35rem 0.65rem",
+                  lineHeight: 1.2,
+                }}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
         </div>
 
         {/* Botón editar si es el dueño */}
@@ -506,17 +551,34 @@ export default function BarberProfile() {
             </Link>
           </div>
         )}
-
-        <div style={{ position: "absolute", top: "1.5rem", right: "1.5rem", zIndex: 20, background: "var(--black)", border: "1px solid var(--acid)", padding: "0.4rem 0.85rem", display: "flex", alignItems: "center", gap: "0.4rem" }}>
-          <Scissors size={12} color="var(--acid)" />
-          <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: "0.65rem", letterSpacing: "0.2em", textTransform: "uppercase", color: "var(--acid)" }}>
-            {barbero.especialidades.length > 0 ? barbero.especialidades.join(" · ") : "Fade · Diseños · Barba"}
-          </span>
-        </div>
       </section>
 
       {/* ── BODY ──────────────────────────────────────────────────────────── */}
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "0 1.5rem 6rem" }}>
+
+        {bioText ? (
+          <div style={{ margin: "2.5rem 0 0", paddingLeft: "1rem", borderLeft: "3px solid var(--acid)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.85rem" }}>
+              <Scissors size={16} color="var(--acid)" strokeWidth={2} />
+              <h2 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: "clamp(1.35rem, 3.5vw, 1.85rem)", letterSpacing: "0.08em", color: "var(--white)", margin: 0, lineHeight: 1 }}>
+                SOBRE MÍ
+              </h2>
+            </div>
+            <p
+              style={{
+                fontFamily: "'Barlow Condensed', sans-serif",
+                fontSize: "clamp(1rem, 2.4vw, 1.12rem)",
+                fontWeight: 400,
+                color: "var(--gray-light)",
+                lineHeight: 1.65,
+                margin: 0,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {bioText}
+            </p>
+          </div>
+        ) : null}
 
         {galeria.length > 0 && (
           <div style={{ margin: "2.5rem 0" }}>
