@@ -299,7 +299,7 @@ export default function BarberProfile() {
       .insert({
         cliente_id: user.id,
         barbero_id: barbero.id,
-        servicio_id: service?.id ?? null,
+        servicio_id: service?.id && /^[0-9a-f-]{36}$/i.test(service.id) ? service.id : null,
         fecha,
         hora: selectedTime,
         precio: service?.price ?? null,
@@ -335,6 +335,11 @@ export default function BarberProfile() {
             body: JSON.stringify(notifyPayload),
           }),
           fetch(`${apiBase}/v1/notifications/email`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(notifyPayload),
+          }),
+          fetch(`${apiBase}/v1/notifications/push`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(notifyPayload),
